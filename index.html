@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>iPad 隨堂練習畫板 (全功能版)</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            padding-bottom: 50px;
+            overscroll-behavior: none; /* 防止 iOS 頁面彈性拉動 */
+        }
+
+        /* 頂部學生資訊與全域功能欄 */
+        .header {
+            background: #fff;
+            padding: 15px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+        }
+
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        input {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px; /* 防止 iOS 輸入放大 */
+        }
+
+        .input-s { width: 60px; }
+        .input-m { width: 100px; }
+
+        /* 下載全部按鈕樣式 */
+        .btn-main-download {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transition: background 0.2s;
+        }
+        .btn-main-download:active {
+            background-color: #218838;
+            transform: scale(0.98);
+        }
+
+        /* 題目區塊容器 */
+        .container {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 0 10px;
+        }
+
+        .question-block {
+            background: white;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            overflow: hidden;
+            border: 1px solid #e0e0e0;
+        }
+
+        .q-header {
+            padding: 10px 15px;
+            background: #fafafa;
+            border-bottom: 1px solid #eee;
+            font-weight: bold;
+            color: #444;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* 畫布樣式 */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 300px;
+            background-color: #fff;
+            touch-action: none; /* 關鍵：畫畫時禁止捲動頁面 */
+            cursor: crosshair;
+        }
+
+        /* 每個畫布下方的獨立工具列 */
+        .local-toolbar {
+            padding: 10px;
+            background: #fff;
+            border-top: 1px solid #eee;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .color-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* 顏色球 */
+        .color-dot {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .color-dot:active { transform: scale(0.9); }
+        /* 選中狀態：加上外框 */
+        .color-dot.active {
+            border-color: #555;
+            box-shadow: 0 0 0 2px #fff inset; 
+            transform: scale(1.1);
+        }
+
+        .action-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* 功能按鈕 */
+        .btn {
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid #ddd;
+            background: #f9f9f9;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn:active { background: #eee; }
+        
+        /* 橡皮擦啟用狀態 */
+        .btn.eraser-active {
+            background: #666;
+            color: white;
+            border-color: #666;
+        }
+
+        .btn-clear { color: #d93025; border-color: #ffcccb; }
+        .btn-download { color: #007bff; border-color: #cce5ff; }
+
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="header-row">
+            <div class="input-group">
+                <label>班級</label>
+                <input type="text" id="className" class="input-s" placeholder="101">
+            </div>
+            <div class="input-group">
+                <label>座號</label>
+                <input type="number" id="classNum" class="input-s" placeholder="01">
+            </div>
+            <div class="input-group">
+                <label>姓名</label>
+                <input type="text" id="studentName" class="input-m" placeholder="姓名">
+            </div>
+        </div>
+        <div class="header-row">
+            <button class="btn-main-download" onclick="downloadAll()">
+                📥 下載全部成果 (長圖)
+            </button>
+        </div>
+    </div>
+
+    <div class="container" id="canvasContainer">
+        </div>
+
+    <script>
+        const canvasCount = 10;
+        const container = document.getElementById('canvasContainer');
+        const colors = [
+            { name: 'black', hex: '#000000' },
+            { name: 'red', hex: '#FF0000' },
+            { name: 'blue', hex: '#0000FF' },
+            { name: 'green', hex: '#008000' },
+            { name: 'purple', hex: '#800080' },
+            { name: 'pink', hex: '#FFC0CB' },
+            { name: 'yellow', hex: '#FFD700' }
+        ];
+
+        // 儲存每個畫布的狀態
+        const canvasStates = {};
+
+        // 生成 10 個畫布區塊
+        for (let i = 1; i <= canvasCount; i++) {
+            const html = `
+                <div class="question-block">
+                    <div class="q-header">
+                        <span>第 ${i} 題</span>
+                        <span style="font-size:12px; color:#999;">請在此區域作答</span>
+                    </div>
+                    <canvas id="canvas-${i}"></canvas>
+                    <div class="local-toolbar">
+                        <div class="color-group" id="colors-${i}">
+                            </div>
+                        <div class="action-group">
+                            <button class="btn" id="eraser-${i}" onclick="toggleEraser(${i})">橡皮擦</button>
+                            <button class="btn btn-clear" onclick="clearCanvas(${i})">🗑️ 清空</button>
+                            <button class="btn btn-download" onclick="downloadSingle(${i})">💾 下載此題</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+            
+            initCanvas(i);
+            initColorButtons(i);
+        }
+
+        function initColorButtons(id) {
+            const colorGroup = document.getElementById(`colors-${id}`);
+            colors.forEach(c => {
+                const dot = document.createElement('div');
+                dot.className = 'color-dot';
+                dot.style.backgroundColor = c.hex;
+                if(c.name === 'yellow') dot.style.border = '1px solid #ccc';
+                
+                if(c.name === 'black') dot.classList.add('active');
+
+                dot.onclick = () => changeColor(id, c.hex, dot);
+                colorGroup.appendChild(dot);
+            });
+        }
+
+        function initCanvas(id) {
+            const canvas = document.getElementById(`canvas-${id}`);
+            const ctx = canvas.getContext('2d');
+            
+            canvasStates[id] = {
+                color: '#000000',
+                isEraser: false,
+                ctx: ctx,
+                canvas: canvas
+            };
+
+            let isDrawing = false;
+            let lastX = 0;
+            let lastY = 0;
+
+            // Retina 螢幕解析度優化
+            function resize() {
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+            }
+            setTimeout(resize, 50);
+
+            function getPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                let clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+                let clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            }
+
+            function start(e) {
+                isDrawing = true;
+                const pos = getPos(e);
+                lastX = pos.x;
+                lastY = pos.y;
+            }
+
+            function draw(e) {
+                if (!isDrawing) return;
+                if (e.type.includes('touch')) e.preventDefault();
+
+                const pos = getPos(e);
+                const state = canvasStates[id];
+
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(pos.x, pos.y);
+
+                if (state.isEraser) {
+                    ctx.globalCompositeOperation = 'destination-out';
+                    ctx.lineWidth = 20;
+                } else {
+                    ctx.globalCompositeOperation = 'source-over';
+                    ctx.strokeStyle = state.color;
+                    ctx.lineWidth = 3;
+                }
+                
+                ctx.stroke();
+                lastX = pos.x;
+                lastY = pos.y;
+            }
+
+            function stop() { isDrawing = false; }
+
+            // 綁定事件
+            canvas.addEventListener('mousedown', start);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stop);
+            canvas.addEventListener('mouseout', stop);
+            
+            canvas.addEventListener('touchstart', start, {passive: false});
+            canvas.addEventListener('touchmove', draw, {passive: false});
+            canvas.addEventListener('touchend', stop);
+        }
+
+        // --- 功能操作 ---
+
+        function changeColor(id, colorHex, btnElement) {
+            canvasStates[id].color = colorHex;
+            canvasStates[id].isEraser = false;
+            const wrapper = document.getElementById(`colors-${id}`);
+            Array.from(wrapper.children).forEach(child => child.classList.remove('active'));
+            btnElement.classList.add('active');
+            document.getElementById(`eraser-${id}`).classList.remove('eraser-active');
+        }
+
+        function toggleEraser(id) {
+            const state = canvasStates[id];
+            state.isEraser = !state.isEraser;
+            const btn = document.getElementById(`eraser-${id}`);
+            if (state.isEraser) {
+                btn.classList.add('eraser-active');
+                const wrapper = document.getElementById(`colors-${id}`);
+                Array.from(wrapper.children).forEach(child => child.classList.remove('active'));
+            } else {
+                btn.classList.remove('eraser-active');
+                changeColor(id, '#000000', document.getElementById(`colors-${id}`).children[0]);
+            }
+        }
+
+        function clearCanvas(id) {
+            if(!confirm(`確定要清空第 ${id} 題嗎？`)) return;
+            const canvas = document.getElementById(`canvas-${id}`);
+            const ctx = canvasStates[id].ctx;
+            ctx.clearRect(0, 0, canvas.width / (window.devicePixelRatio||1) + 100, canvas.height / (window.devicePixelRatio||1) + 100);
+        }
+
+        // 單題下載邏輯
+        function downloadSingle(id) {
+            const { cls, num, name } = getStudentInfo();
+            const sourceCanvas = document.getElementById(`canvas-${id}`);
+            
+            const exportCanvas = document.createElement('canvas');
+            const eCtx = exportCanvas.getContext('2d');
+            exportCanvas.width = sourceCanvas.width;
+            exportCanvas.height = sourceCanvas.height + 60;
+
+            eCtx.fillStyle = '#ffffff';
+            eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+            eCtx.drawImage(sourceCanvas, 0, 0);
+
+            eCtx.fillStyle = '#000000';
+            eCtx.font = 'bold 24px Arial';
+            eCtx.textAlign = 'right';
+            eCtx.fillText(`${cls} ${num} ${name} - 第 ${id} 題`, exportCanvas.width - 20, exportCanvas.height - 20);
+
+            saveImage(exportCanvas.toDataURL(), `${cls}_${num}_${name}_第${id}題.png`);
+        }
+
+        // --- 全部下載邏輯 (新功能) ---
+        function downloadAll() {
+            const { cls, num, name } = getStudentInfo();
+            
+            // 計算長圖的總高度
+            // 寬度固定為 800px (標準文件寬度)
+            const exportWidth = 800;
+            const headerHeight = 120;
+            const blockHeight = 350; // 每一題的大約高度
+            const totalHeight = headerHeight + (blockHeight * canvasCount);
+
+            const allCanvas = document.createElement('canvas');
+            const ctx = allCanvas.getContext('2d');
+            allCanvas.width = exportWidth;
+            allCanvas.height = totalHeight;
+
+            // 1. 填滿白底
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, exportWidth, totalHeight);
+
+            // 2. 繪製頂部學生資訊
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 28px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('隨堂練習成果', exportWidth / 2, 50);
+            
+            ctx.font = '24px Arial';
+            ctx.fillText(`班級: ${cls}   座號: ${num}   姓名: ${name}`, exportWidth / 2, 90);
+
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(50, 110);
+            ctx.lineTo(750, 110);
+            ctx.stroke();
+
+            // 3. 迴圈繪製 10 題
+            let currentY = headerHeight;
+
+            for(let i=1; i<=canvasCount; i++) {
+                const sourceCanvas = document.getElementById(`canvas-${i}`);
+                
+                // 畫題號
+                ctx.fillStyle = '#333';
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'left';
+                ctx.fillText(`第 ${i} 題`, 50, currentY + 30);
+
+                // 畫內容 (將來源的高解析度畫布縮放到適合大小)
+                // 來源畫布可能是 2倍或3倍大小 (Retina)，我們將其縮放到 700x250 左右的區域顯示
+                ctx.drawImage(sourceCanvas, 50, currentY + 40, 700, 260);
+
+                // 畫分隔線
+                ctx.strokeStyle = '#eee';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(50, currentY + 320);
+                ctx.lineTo(750, currentY + 320);
+                ctx.stroke();
+
+                currentY += blockHeight;
+            }
+
+            // 4. 觸發下載
+            saveImage(allCanvas.toDataURL(), `${cls}_${num}_${name}_全部練習成果.png`);
+        }
+
+        // 輔助函數：取得學生資訊
+        function getStudentInfo() {
+            return {
+                cls: document.getElementById('className').value.trim() || '班級',
+                num: document.getElementById('classNum').value.trim() || '座號',
+                name: document.getElementById('studentName').value.trim() || '姓名'
+            };
+        }
+
+        // 輔助函數：觸發下載
+        function saveImage(dataUrl, filename) {
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = dataUrl;
+            link.click();
+        }
+    </script>
+</body>
+</html>
